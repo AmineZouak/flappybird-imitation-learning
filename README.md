@@ -1,257 +1,168 @@
-# Flappy Bird Env
+# Flappy Bird – Imitation Learning (Behavior Cloning + DAgger)
 
-<p align="center">
-    <img src="https://raw.githubusercontent.com/robertoschiavone/flappy-bird-env/main/flappy-bird.gif"
-        alt="flappy bird"/>
-</p>
+This project implements an Imitation Learning pipeline to control the Flappy Bird game.  
+The agent is trained using:
 
-<README — Projet Flappy Bird : Imitation Learning + DAgger
-=========================================================
+- **Behavior Cloning (BC):** supervised learning from human demonstrations  
+- **DAgger (Dataset Aggregation):** interactive human corrections to improve the policy  
 
-1. Environnement
-=========================================================
-Toujours commencer par activer l’environnement conda :
+The model operates directly on image-based observations (grayscale, resized to 84×84, stacked over 4 frames).
 
+
+============================================================
+1. Installation and Environment Setup
+============================================================
+
+Create the Conda environment:
+
+    conda create -n flappy311 python=3.11
     conda activate flappy311
 
-Vérification :
+Install dependencies:
+
+    pip install -r requirements.txt
+
+Verify Python path:
 
     where python
 
-Résultat attendu :
 
-    C:\Users\amine\anaconda3\envs\flappy311\python.exe
+============================================================
+2. Project Structure
+============================================================
+
+Main components of the repository:
+
+    record_demos_stack.py                # human demonstration recording
+    train_bc_stack.py                    # Behavior Cloning training
+    play_bc_stack.py                     # play using BC model
+    dagger_collect_stack.py              # interactive DAgger data collection
+    filter_dagger_corrections_stack.py   # extract expert-vs-agent mismatches
+    merge_datasets_stack.py              # merge multiple datasets
+    Convergence_analyzer.py              # automated performance analysis
+    flappy_bird_env/                     # custom Flappy Bird Gymnasium environment
 
 
-2. Scripts du projet
-=========================================================
+============================================================
+3. End-to-End Training Pipeline
+============================================================
 
-A) record_demos_stack.py
----------------------------------------------------------
-Fonction :
-    Collecte manuelle de démonstrations humaines avec preprocessing complet :
-    - grayscale
-    - resize 84x84
-    - stack de 4 frames
-    - enregistrement des actions humaines (0 ou 1)
+-------------------------
+Phase 1 — Human Demonstrations (BC)
+-------------------------
 
-Produit :
-    demos_flappy_stack.npz
-Format :
-    observations : (N, 4, 84, 84)
-    actions      : (N,)
+Record human gameplay:
 
-Usage :
     python record_demos_stack.py
 
+Output:
+    demos_flappy_stack.npz
 
-B) check_demos.py
----------------------------------------------------------
-Fonction :
-    Vérifie la validité du dataset :
-    - shape
-    - distribution actions
-    - cohérence du stack
+-------------------------
+Phase 2 — Behavior Cloning Training
+-------------------------
 
-Usage :
-    python check_demos.py
+    python train_bc_stack.py --dataset demos_flappy_stack.npz
 
-
-C) train_bc_stack.py
----------------------------------------------------------
-Fonction :
-    Entraînement Behaviour Cloning (BC) avec 4 frames en entrée.
-
-Entrée :
-    n’importe quel dataset .npz contenant :
-    observations : (N,4,84,84)
-    actions : (N,)
-
-Sortie :
+Output:
     bc_flappy_stack.pt
 
-Usage simple :
-    python train_bc_stack.py
+-------------------------
+Phase 3 — DAgger Data Collection
+-------------------------
 
-Usage avec dataset personnalisé :
-    python train_bc_stack.py --dataset fichier.npz
+    python dagger_collect_stack.py
 
+Controls:
+    SPACE   = force jump     (expert = 1)  
+    LSHIFT  = force no-jump  (expert = 0)  
+    no input = follow agent action (model considered expert)  
 
-D) play_bc_stack.py
----------------------------------------------------------
-Fonction :
-    Fait jouer le modèle Behaviour Cloning entraîné.
+Output:
+    demos_flappy_stack_dagger_full.npz
 
-Produit :
-    - debug_frames/debug_play_raw.png
-    - debug_frames/debug_play_preproc.png
-    - scores par épisode
+-------------------------
+Phase 4 — Extract Human Corrections
+-------------------------
 
-Usage :
+Corrections only:
+
+    python filter_dagger_corrections_stack.py \
+        --dagger demos_flappy_stack_dagger_full.npz \
+        --output corrections_only.npz
+
+Corrections + BC demonstrations:
+
+    python filter_dagger_corrections_stack.py \
+        --dagger demos_flappy_stack_dagger_full.npz \
+        --bc demos_flappy_stack.npz \
+        --output corrections_plus_bc.npz
+
+-------------------------
+Phase 5 — Retraining
+-------------------------
+
+    python train_bc_stack.py --dataset corrections_plus_bc.npz
+
+-------------------------
+Phase 6 — Evaluation
+-------------------------
+
     python play_bc_stack.py
 
 
-E) dagger_collect_stack.py
----------------------------------------------------------
-Fonction :
-    Collecte DAgger complète.
-    L’IA joue, l’humain peut corriger en temps réel.
+============================================================
+4. Automatic Analysis and Visualization
+============================================================
 
-Actions humano-IA correctement gérées :
-    - Agent joue par défaut
-    - Space = forcer saut (expert=1)
-    - LSHIFT = forcer non-saut (expert=0)
-    - Si aucune touche = l’IA est considérée comme expert
+The script below generates:
 
-Produit :
-    demos_flappy_stack_dagger_full.npz
-Contient :
-    observations   : (N,84,84,4)
-    actions        : actions EXPERT
-    agent_actions  : actions IA (pour détecter les erreurs)
+- action distribution plots  
+- DAgger correction statistics  
+- frame visualization  
+- performance metrics  
+- BC vs DAgger comparison  
+- exported CSV summaries  
 
-Usage :
-    python dagger_collect_stack.py
+Run:
 
+    python Convergence_analyzer.py
 
-F) filter_dagger_corrections_stack.py
----------------------------------------------------------
-Fonction :
-    Filtre uniquement les corrections du dataset DAgger :
-    expert_action != agent_action
+Outputs:
 
-Optionnel :
-    Ajoute automatiquement un ou plusieurs datasets BC existants.
-
-Usage (corrections seules) :
-    python filter_dagger_corrections_stack.py --dagger demos_flappy_stack_dagger_full.npz --output corrections_only.npz
-
-Usage (corrections + dataset BC) :
-    python filter_dagger_corrections_stack.py --dagger demos_flappy_stack_dagger_full.npz --bc demos_flappy_stack.npz --output corrections_plus_bc.npz
+    analysis_plots/
+    flappy_convergence_summary.csv
+    flappy_episode_performance.csv
+    flappy_bc_vs_dagger.csv
 
 
-G) merge_datasets_stack.py
----------------------------------------------------------
-Fonction :
-    Fusionne plusieurs fichiers npz (DAgger, BC, autres).
+============================================================
+5. Observed Performance Summary
+============================================================
 
-Usage :
-    python merge_datasets_stack.py output_file.npz file1.npz file2.npz ...
+Across multiple evaluation runs (~15 episodes):
 
+- stable flight behavior  
+- first pipe is passed occasionally  
+- typical score between **4 and 6**  
+- never more than one pipe successfully passed  
 
-3. Workflow complet
-=========================================================
+Limitations are mainly due to:
 
-Phase 1 : Collecte manuelle
----------------------------------------------------------
-1) Enregistrer des démonstrations humaines :
-       python record_demos_stack.py
-
-2) Vérifier le dataset :
-       python check_demos.py
+- very low number of useful DAgger corrections (~3%)
+- game difficulty with pixel-only observations
+- absence of reinforcement learning
+- no high-level features (pipe distance, vertical speed, etc.)
 
 
-Phase 2 : Behaviour Cloning (BC)
----------------------------------------------------------
-3) Entraîner le modèle :
-       python train_bc_stack.py
+============================================================
+6. Potential Improvements
+============================================================
 
-4) Tester le modèle :
-       python play_bc_stack.py
+To surpass the current results, possible improvements include:
 
-
-Phase 3 : DAgger (interactive correction)
----------------------------------------------------------
-5) Lancer la collecte DAgger :
-       python dagger_collect_stack.py
-
-6) Extraire uniquement les corrections :
-       python filter_dagger_corrections_stack.py --dagger demos_flappy_stack_dagger_full.npz --output corrections_only.npz
-
-(Optionnel) Fusionner corrections + BC :
-       python filter_dagger_corrections_stack.py --dagger demos_flappy_stack_dagger_full.npz --bc demos_flappy_stack.npz --output corrections_plus_bc.npz
-
-7) Réentraîner sur le dataset filtré :
-       python train_bc_stack.py --dataset corrections_plus_bc.npz
-
-8) Retester :
-       python play_bc_stack.py
-
-Répéter ces étapes jusqu’à stabilisation.
-
-
-4. Fonctionnement attendu
-=========================================================
-
-record_demos_stack.py :
-    Doit créer un dataset propre, stacké correctement.
-
-train_bc_stack.py :
-    La loss doit descendre.
-    La précision train/val doit augmenter.
-
-play_bc_stack.py :
-    L’IA doit se maintenir en vol, sauter parfois, mais peut encore être approximative.
-
-dagger_collect_stack.py :
-    L’IA joue
-    L’humain ne corrige que lorsqu’elle fait une erreur
-    Le script enregistre également :
-        agent_actions (actions IA)
-        actions (actions expert)
-
-filter_dagger_corrections_stack.py :
-    Extrait uniquement les frames où l’humain n’est pas d’accord avec l’IA.
-    C’est essentiel pour DAgger.
-
-
-5. Résultats obtenus et analyse de performance
-=========================================================
-
-Après plusieurs cycles BC + DAgger, les performances observées sont les suivantes :
-
-Moyennes typiques (sur ~15 épisodes) :
-    Score moyen : entre 4.0 et 6.5 points
-    Nombre de flaps : environ 7 à 10 par run
-    Passage moyen de tuyaux : 0 à 1
-    Passage maximal observé : rarement 1, jamais plus de 1
-
-Comportement du modèle :
-- Le modèle réussit parfois à s’aligner correctement sur le premier tuyau.
-- Le modèle échoue régulièrement juste avant ou juste après l’entrée du premier tuyau.
-- L’IA vole trop haut ou trop bas suivant les runs (instabilité).
-- Le modèle ne parvient pas à généraliser des trajectoires très fines sur plusieurs obstacles d’affilée.
-- Le score varie entre 0.4 et 7 selon les runs.
-
-Principale limitation observée :
-    L’IA parvient à maintenir un vol stable,
-    mais ne maîtrise pas encore le contrôle précis nécessaire
-    pour passer une séquence de plusieurs tuyaux successifs.
-
-Ce résultat est cohérent avec :
-- le faible nombre de corrections utiles dans DAgger (environ 3 % des transitions),
-- la difficulté du jeu,
-- l’absence d’optimisation RL (uniquement imitation),
-- l’absence de features haut-niveau (distance tuyau, vitesse verticale, etc.).
-
-
-6. Conclusion
-=========================================================
-
-Le pipeline complet fonctionne :
-- Préprocessing correct
-- BC sur 4 frames
-- DAgger interactif
-- Filtrage des corrections
-- Réentraînement sur données améliorées
-
-Le modèle atteint un niveau "jouable", mais limité :
-- vol stable
-- passe parfois un tuyau
-- échoue systématiquement à en passer plusieurs
-
-Pour dépasser une seule ouverture de tuyau, il faudrait :
-- davantage de corrections DAgger,
-- ou intégrer un apprentissage par renforcement,
-- ou fournir des features supplémentaires au réseau.
+- collecting more targeted DAgger corrections
+- adding a reinforcement learning phase (e.g., PPO)
+- augmenting observations with engineered features
+- increasing the size and diversity of the BC dataset
 
