@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+
+# Environnements
+*.env
+*.venv/
+
+# Modèles entraînés
+*.pt
+
+# Datasets
+*.npz
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.pdf
+
+# VSCode
+.vscode/
